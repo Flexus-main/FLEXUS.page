@@ -9,6 +9,7 @@ export const EV = {
   PLAYBACK_TIME: 'playback:time',   // змінився час view.action.time
   // scene/hud → app
   FILES_DROPPED: 'files:dropped',   // FileList, перетягнутий у вікно
+  DOWNLOAD_REQUEST: 'download:request', // натиснуто «Скачати» для відкритого файла
 
   // drive, app → panel
   DRIVE_STATE: 'drive:state',       // { state: 'none'|'signed-out'|'signed-in', message? }
@@ -20,4 +21,8 @@ export const EV = {
   AUTH_USER: 'auth:user',           // змінився auth.user
   SESSION_START: 'session:start',   // { folder } — вхід виконано; folder порожній, якщо папку ще не задано
   LOCAL_LIST: 'local:list',         // змінився список локальних файлів або активний файл
+  DOWNLOAD_FOLDER: 'download:folder', // змінилася папка для кнопки «Скачати» (download.folderName в app/)
+
+  // core/settings.js → panel, scene
+  SETTINGS_CHANGED: 'settings:changed', // { key } — змінилося налаштування settings[key]
 };
