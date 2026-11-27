@@ -49,7 +49,7 @@ export async function openDriveItem(item, folderItems) {
     await nextPaint();
     const { object, missing } = parseFBX(buffer, textures);
     if (!isCurrent(ctl)) return;
-    showModel(object, { name: item.name, source: 'drive', size: buffer.byteLength, fileId: item.id, modifiedBy: item.modifiedBy, modifiedTime: item.modifiedTime }, [...textures.values()], missing);
+    showModel(object, { name: item.name, source: 'drive', size: buffer.byteLength, fileId: item.id, md5: item.md5, modifiedBy: item.modifiedBy, modifiedTime: item.modifiedTime }, [...textures.values()], missing);
   } catch (e) {
     if (e.name === 'AbortError' || !isCurrent(ctl)) return;
     if (!(e instanceof AuthError)) toast(e.message, 'error');
