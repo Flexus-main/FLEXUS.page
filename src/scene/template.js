@@ -13,6 +13,7 @@ export default /* html */ `
   <button class="tool" id="t-follow" title="Камера рухається разом із персонажем (для анімацій з переміщенням)">Слідкувати</button>
   <button class="tool" id="t-frame" title="Навести камеру на модель (F)">Центрувати</button>
   <button class="tool" id="t-share" title="Скопіювати посилання на цю анімацію" hidden>Посилання</button>
+  <button class="tool" id="t-download" title="Зберегти цей FBX на комп'ютер. Папку вибирають у налаштуваннях — кнопка з шестернею вгорі панелі" hidden>Скачати</button>
 </div>
 <div id="gizmo" hidden>
   <svg viewBox="-44 -44 88 88">

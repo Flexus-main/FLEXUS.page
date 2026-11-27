@@ -1,6 +1,7 @@
 // Публічний інтерфейс сцени. Інші напрямки імпортують лише звідси.
 import { onFrame, startStage } from './stage.js';
 import { initCursors } from './cursors.js';
+import { initNavigation } from './navigation.js';
 import { followRoot } from './camera.js';
 import { tickAnimation } from './animation.js';
 import { initInfo } from './hud/info.js';
@@ -17,6 +18,7 @@ export { hideLoading, showLoading } from './hud/loading.js';
 
 export function initScene() {
   initCursors();
+  initNavigation();
   onFrame(tickAnimation);
   onFrame(followRoot);
   initInfo();
