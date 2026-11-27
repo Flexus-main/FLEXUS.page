@@ -20,7 +20,7 @@
 Сцена ділиться ще на три частини, у яких можна працювати одночасно:
 
 - `scene/assets/` — як файл читається і виглядає: розбір FBX, текстури, PSD, матеріали, манекен;
-- `scene/hud/` — накладки поверх сцени: `info.js` (інформація про FBX), `toolbar.js`, `loading.js`, `dropzone.js`, `missing.js`;
+- `scene/hud/` — накладки поверх сцени: `info.js` (картка файла і статистика моделі), `toolbar.js`, `gizmo.js` (вказівник осей і види камери), `loading.js`, `dropzone.js`, `missing.js`;
 - `scene/stage.js`, `camera.js`, `cursors.js`, `model.js`, `animation.js` — полотно, камера, показ моделі, відтворення.
 
 ## Правила
@@ -65,6 +65,7 @@
 | Кнопка входу й меню акаунта | `panel/account.js` |
 | Інформація про FBX над сценою | `scene/hud/info.js`; нові числа рахує `scene/model.js` і передає в `stats` |
 | Вигляд скелета, каркас, сітка, стеження | `scene/model.js`, `scene/hud/toolbar.js`, `scene/stage.js`, `scene/camera.js` |
+| Види камери (зверху, спереду, справа), вказівник осей | `scene/hud/gizmo.js`, `setView` у `scene/camera.js` |
 | Матеріали, текстури, манекен | `scene/assets/` |
 | Кнопки відтворення, шкала часу | `player/` (логіка відтворення — `scene/animation.js`) |
 | Гаряча клавіша | `hotkey(code, fn)` з `core/hotkeys.js` у своєму напрямку |
