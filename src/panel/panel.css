@@ -44,6 +44,16 @@ aside { position: relative; background: var(--panel); border-right: 1px solid va
 #file-list .name, #file-list .meta { grid-column: 3; }
 #file-list .note { padding: 2px 14px 5px calc(28px + var(--depth, 0) * 14px); color: var(--muted); font-size: 12px; line-height: 1.4; }
 #file-list .note.error { color: var(--danger); }
+#file-list li.fbx { position: relative; }
+#file-list li.fbx > button:first-child { padding-right: 44px; }
+/* Кнопка скачування праворуч у рядку файла: видно завжди, на рядку під мишею — яскравіше. */
+#file-list li button.dl { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+#file-list li.fbx:hover > button:first-child:not(.active) { background: var(--panel-2); }
+#file-list li.fbx:hover button.dl, #file-list li.fbx button.active + button.dl { color: var(--accent); }
+#file-list li.fbx button.dl:hover { background: rgba(143, 168, 255, .18); color: var(--text); }
+#file-list li.fbx button.dl:disabled { cursor: progress; background: transparent; color: var(--accent); }
+#file-list li.fbx button.dl:disabled svg { animation: dl-pulse 1s ease-in-out infinite; }
+@keyframes dl-pulse { 50% { opacity: .3; } }
 .list-msg { color: var(--muted); font-size: 12.5px; padding: 10px 0; line-height: 1.45; }
 .list-msg.error { color: var(--danger); }
 #local-list { margin: 0; max-height: 160px; flex: none; border-bottom: 1px solid var(--line); }

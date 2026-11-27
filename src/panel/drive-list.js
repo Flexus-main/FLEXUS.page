@@ -2,7 +2,7 @@ import { $ } from '../core/dom.js';
 import { on } from '../core/bus.js';
 import { EV } from '../core/events.js';
 import { dtf, formatBytes } from '../core/format.js';
-import { openDriveItem } from '../app/index.js';
+import { download, downloadDriveItem, openDriveItem } from '../app/index.js';
 import { AuthError, drive, goToCrumb, listFolder, refreshFolder } from '../drive/index.js';
 import { ICONS } from './icons.js';
 import { folderColor, openFolderColors } from './folder-colors.js';
@@ -10,6 +10,8 @@ import { folderColor, openFolderColors } from './folder-colors.js';
 // Дерево папок Диска. Стан живе лише тут: які папки розгорнуті (expanded) і що в них уже завантажено (nodes).
 // Ключ папки — шлях з id від кореня («id/id»), бо ярлик може показати ту саму папку в кількох місцях.
 const tree = { rootId: '', expanded: new Set(), nodes: new Map() };
+// id файлів, які зараз зберігаються кнопкою в рядку: поки файл качається, кнопка неактивна.
+const saving = new Set();
 
 function renderBreadcrumbs() {
   const nav = $('breadcrumbs');
@@ -144,7 +146,29 @@ function renderRow(row) {
     b.addEventListener('click', () => openDriveItem(item, row.siblings));
   }
   li.append(b);
+  if (!isFolder) li.append(downloadButton(item));
   return li;
+}
+
+// Кнопка «Скачати» праворуч у рядку файла. Окрема від кнопки рядка, бо кнопку в кнопку вкладати не можна.
+function downloadButton(item) {
+  const b = document.createElement('button');
+  b.className = 'dl';
+  b.innerHTML = ICONS.download;
+  b.title = download.folderName ? `Скачати в папку «${download.folderName}»` : 'Скачати на комп\'ютер';
+  b.setAttribute('aria-label', `Скачати ${item.name}`);
+  b.disabled = saving.has(item.id);
+  b.addEventListener('click', async () => {
+    saving.add(item.id);
+    renderDriveList();
+    try {
+      await downloadDriveItem(item);
+    } finally {
+      saving.delete(item.id);
+      renderDriveList();
+    }
+  });
+  return b;
 }
 
 function renderDriveList() {
@@ -179,5 +203,6 @@ export function initDriveList() {
   on(EV.DRIVE_MESSAGE, ({ text, isError }) => { tree.nodes.clear(); renderListMessage(text, isError); });
   on(EV.DRIVE_ITEMS, showDriveItems);
   on(EV.DRIVE_ACTIVE, renderDriveList);
+  on(EV.DOWNLOAD_FOLDER, renderDriveList); // підказка на кнопці скачування називає папку
   on(EV.SETTINGS_CHANGED, ({ key }) => { if (key === 'folderColors') renderDriveList(); });
 }
