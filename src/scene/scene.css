@@ -25,10 +25,14 @@
 #model-stats { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 3px 8px; border-radius: 6px; background: rgba(23, 26, 33, .86); color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 
 #toolbar { position: absolute; top: 12px; right: 12px; display: flex; gap: 4px; background: rgba(23, 26, 33, .86); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px; backdrop-filter: blur(6px); }
-.tool { height: 28px; padding: 0 10px; border-radius: 5px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12.5px; }
+.tool { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 5px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12.5px; }
+.tool svg { flex: none; }
 .tool:hover { color: var(--text); background: var(--panel-2); }
 .tool.on { color: var(--text); background: var(--panel-3); }
 .tool:disabled { opacity: .4; cursor: default; background: transparent; }
+/* «Скачати» — головна дія для файла з Диска, тому виділена кольором, а не сірим, як перемикачі вигляду. */
+#t-download { color: var(--accent); background: rgba(143, 168, 255, .14); }
+#t-download:hover { color: var(--text); background: rgba(143, 168, 255, .28); }
 
 #gizmo { position: absolute; top: 56px; right: 12px; width: 88px; display: grid; justify-items: center; gap: 2px; pointer-events: none; user-select: none; }
 #gizmo svg { display: block; width: 88px; height: 88px; }
