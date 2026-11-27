@@ -1,5 +1,5 @@
 import { $ } from '../../core/dom.js';
-import { on } from '../../core/bus.js';
+import { emit, on } from '../../core/bus.js';
 import { EV } from '../../core/events.js';
 import { hotkey } from '../../core/hotkeys.js';
 import { toast } from '../../core/toast.js';
@@ -34,13 +34,16 @@ export function initToolbar() {
       toast(`Скопіюйте посилання з адресного рядка: ${location.href}`, 'info', 10000);
     }
   });
+  // Сам файл зберігає app/ у відповідь на подію: сцена про Диск і папки нічого не знає.
+  $('t-download').addEventListener('click', () => emit(EV.DOWNLOAD_REQUEST));
   hotkey('KeyF', () => frameModel(false));
 
   on(EV.MODEL_SHOWN, ({ meta }) => {
     $('t-share').hidden = meta.source !== 'drive';
+    $('t-download').hidden = meta.source !== 'drive';
     $('t-skeleton').disabled = !view.hasBones;
     $('t-follow').disabled = !view.rootBone;
     updateToolButtons();
   });
-  on(EV.MODEL_CLEARED, () => { $('t-share').hidden = true; });
+  on(EV.MODEL_CLEARED, () => { $('t-share').hidden = true; $('t-download').hidden = true; });
 }
