@@ -31,6 +31,40 @@ export function toggleFollow() {
   resetFollow();
 }
 
+// Перехід до вигляду вздовж осі: напрямок від цілі до камери плавно обертається, ціль і відстань до неї не змінюються.
+const VIEW_TIME = 0.2;
+const _viewOffset = new THREE.Vector3();
+let viewDir = null, viewT = 0, viewPhi = 0, viewTheta = 0, viewDPhi = 0, viewDTheta = 0;
+
+export function setView(dir) {
+  viewPhi = controls.getPolarAngle();
+  viewTheta = controls.getAzimuthalAngle();
+  viewDPhi = Math.acos(dir.y) - viewPhi;
+  // довкола вертикалі — коротшим шляхом
+  viewDTheta = THREE.MathUtils.euclideanModulo(Math.atan2(dir.x, dir.z) - viewTheta + Math.PI, 2 * Math.PI) - Math.PI;
+  viewDir = dir;
+  viewT = 0;
+}
+
+export function cancelView() {
+  viewDir = null;
+}
+
+// Положення щокадру рахується від поточної цілі, тому перехід не заважає стеженню за персонажем.
+export function tickView(dt) {
+  if (!viewDir) return;
+  viewT = Math.min(viewT + dt / VIEW_TIME, 1);
+  const dist = camera.position.distanceTo(controls.target);
+  if (viewT < 1) {
+    const k = viewT * viewT * (3 - 2 * viewT);
+    _viewOffset.setFromSphericalCoords(dist, viewPhi + viewDPhi * k, viewTheta + viewDTheta * k);
+  } else {
+    _viewOffset.copy(viewDir).multiplyScalar(dist);
+    viewDir = null;
+  }
+  camera.position.copy(controls.target).add(_viewOffset);
+}
+
 function computeBounds(object) {
   object.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(object);
@@ -47,6 +81,7 @@ function computeBounds(object) {
 
 export function frameModel(updateGrid = false) {
   if (!view.root) return;
+  cancelView();
   const box = computeBounds(view.root);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());

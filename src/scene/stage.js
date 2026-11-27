@@ -10,11 +10,12 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 viewportEl.prepend(renderer.domElement);
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1b1e25);
+scene.background = new THREE.Color(0x3a3d45);
 export const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
 camera.position.set(2.5, 1.8, 3.5);
 export const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
+controls.dampingFactor = 0.35; // майже без інерції: камера зупиняється за кілька кадрів після відпускання миші
 controls.target.set(0, 0.8, 0);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f4b, 2.4));
@@ -32,7 +33,7 @@ const timer = new THREE.Timer();
 timer.connect(document);
 
 function makeGrid(size) {
-  const g = new THREE.GridHelper(size, 20, 0x46506a, 0x2b303b);
+  const g = new THREE.GridHelper(size, 20, 0x666c7a, 0x4a4e58);
   g.material.transparent = true;
   g.material.opacity = 0.9;
   g.material.depthWrite = false;

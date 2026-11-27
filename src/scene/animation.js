@@ -6,6 +6,7 @@ import { view } from './state.js';
 // Відтворення анімації без інтерфейсу: про зміни повідомляє подіями PLAYBACK_*, а кнопки й шкалу малює player/.
 export function attachAnimation(object) {
   view.clips = object.animations || [];
+  view.scrubbing = false;
   view.mixer = new THREE.AnimationMixer(object);
   view.mixer.timeScale = view.speed;
   view.mixer.addEventListener('finished', () => { view.playing = false; emit(EV.PLAYBACK_STATE); emit(EV.PLAYBACK_TIME); });
@@ -16,10 +17,15 @@ export function attachAnimation(object) {
 }
 
 export function tickAnimation(dt) {
-  if (view.mixer && view.playing) {
+  if (view.mixer && view.playing && !view.scrubbing) {
     view.mixer.update(dt);
     emit(EV.PLAYBACK_TIME);
   }
+}
+
+// Поки користувач тримає повзунок шкали, час сам не йде; view.playing при цьому не змінюється.
+export function holdPlayback(on) {
+  view.scrubbing = on;
 }
 
 export function selectClip(index, autoplay) {

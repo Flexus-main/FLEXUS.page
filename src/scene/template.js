@@ -4,9 +4,8 @@ export default /* html */ `
 <div id="loading" hidden><div class="card"><div class="label" id="loading-label">Завантаження…</div><div class="bar" id="loading-bar"><div></div></div></div></div>
 <div id="info" hidden>
   <div class="title"><span id="info-name"></span><em class="badge" id="info-source"></em></div>
-  <div class="stats" id="info-stats"></div>
-  <div class="stats" id="info-extra"></div>
 </div>
+<div id="model-stats" hidden></div>
 <div id="toolbar">
   <button class="tool on" id="t-grid" title="Показати/сховати сітку">Сітка</button>
   <button class="tool" id="t-skeleton" title="Показати кістки">Скелет</button>
@@ -14,5 +13,18 @@ export default /* html */ `
   <button class="tool" id="t-follow" title="Камера рухається разом із персонажем (для анімацій з переміщенням)">Слідкувати</button>
   <button class="tool" id="t-frame" title="Навести камеру на модель (F)">Центрувати</button>
   <button class="tool" id="t-share" title="Скопіювати посилання на цю анімацію" hidden>Посилання</button>
+</div>
+<div id="gizmo" hidden>
+  <svg viewBox="-44 -44 88 88">
+    <g id="gizmo-axes">
+      <g class="end x" data-view="right"><title>Вид справа</title><line/><circle r="9"/><text dy=".35em">X</text></g>
+      <g class="end y" data-view="top"><title>Вид зверху</title><line/><circle r="9"/><text dy=".35em">Y</text></g>
+      <g class="end z" data-view="front"><title>Вид спереду</title><line/><circle r="9"/><text dy=".35em">Z</text></g>
+      <g class="end x neg" data-view="left"><title>Вид зліва</title><circle r="6"/></g>
+      <g class="end y neg" data-view="bottom"><title>Вид знизу</title><circle r="6"/></g>
+      <g class="end z neg" data-view="back"><title>Вид ззаду</title><circle r="6"/></g>
+    </g>
+  </svg>
+  <div id="gizmo-view" hidden></div>
 </div>
 `;
