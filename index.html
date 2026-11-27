@@ -163,7 +163,7 @@
     <section class="panel" id="local-panel">
       <h2>Свій файл</h2>
       <button class="btn full" id="open-local">Відкрити FBX…</button>
-      <input type="file" id="file-input" multiple accept=".fbx,.png,.jpg,.jpeg,.tga,.bmp,.webp,.tif,.tiff" hidden>
+      <input type="file" id="file-input" multiple accept=".fbx,.png,.jpg,.jpeg,.tga,.psd,.bmp,.gif,.webp,.tif,.tiff" hidden>
       <p class="hint">Або перетягніть FBX у вікно (разом із текстурами, якщо вони окремо). Файли не залишають ваш комп'ютер.</p>
       <ul class="list" id="local-list" hidden></ul>
     </section>
@@ -268,7 +268,7 @@ const SHORTCUT_MIME = 'application/vnd.google-apps.shortcut';
 const CACHE_NAME = 'fbx-preview-v1';
 const CACHE_HOST = 'https://cache.fbx-preview.local/';
 const FBX_RE = /\.fbx$/i;
-const IMAGE_RE = /\.(png|jpe?g|tga|bmp|webp|tiff?)$/i;
+const IMAGE_RE = /\.(png|jpe?g|tga|psd|bmp|gif|webp|tiff?)$/i;
 
 const $ = (id) => document.getElementById(id);
 const nf = new Intl.NumberFormat('uk-UA');
@@ -307,23 +307,335 @@ function baseName(url) {
 
 function mimeFor(name) {
   const ext = name.split('.').pop().toLowerCase();
-  return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', bmp: 'image/bmp', webp: 'image/webp', tga: 'image/x-tga', tif: 'image/tiff', tiff: 'image/tiff' }[ext] || 'application/octet-stream';
+  return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', bmp: 'image/bmp', gif: 'image/gif', webp: 'image/webp', tga: 'image/x-tga', psd: 'image/vnd.adobe.photoshop', tif: 'image/tiff', tiff: 'image/tiff' }[ext] || 'application/octet-stream';
 }
 
 const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
-// Шукає імена файлів текстур усередині FBX (і бінарного, і текстового) частинами, щоб не тримати весь файл як рядок.
-function findReferencedNames(buffer, names) {
-  const pending = new Set(names.map((n) => n.toLowerCase()));
+const stemOf = (name) => name.toLowerCase().replace(/\.[^.]+$/, '');
+
+// Імена файлів текстур, на які посилається FBX (і бінарний, і текстовий). Файл читається частинами, щоб не тримати його весь як рядок.
+const TEX_REF_RE = /[^\x00-\x1f\\/:*?"<>|]{1,160}?\.(?:png|jpe?g|gif|bmp|webp|tiff?|tga|psd|dds)(?![a-z0-9])/gi;
+function extractTextureRefs(buffer) {
   const found = new Set();
   const bytes = new Uint8Array(buffer);
   const dec = new TextDecoder('latin1');
   const CHUNK = 8 << 20, OVERLAP = 1024;
-  for (let off = 0; off < bytes.length && pending.size; off += CHUNK) {
-    const text = dec.decode(bytes.subarray(Math.max(0, off - OVERLAP), Math.min(bytes.length, off + CHUNK))).toLowerCase();
-    for (const n of [...pending]) if (text.includes(n)) { found.add(n); pending.delete(n); }
+  for (let off = 0; off < bytes.length; off += CHUNK) {
+    const text = dec.decode(bytes.subarray(Math.max(0, off - OVERLAP), Math.min(bytes.length, off + CHUNK)));
+    for (const m of text.matchAll(TEX_REF_RE)) found.add(m[0].trim().toLowerCase());
   }
   return found;
+}
+
+// Текстура за ім'ям з FBX: спершу точний збіг, потім той самий файл з іншим розширенням (FBX просить .psd, а поруч лежить .png).
+function lookupTexture(map, name) {
+  if (!name) return null;
+  if (map.has(name)) return map.get(name);
+  const stem = stemOf(name);
+  for (const [k, v] of map) if (stemOf(k) === stem) return v;
+  return null;
+}
+
+// ---------------------------------------------------------------- textures
+// Розпізнає формат за вмістом файла, а не за розширенням з FBX.
+function sniffImage(b, hint) {
+  const s = String.fromCharCode(...b.subarray(0, 12));
+  if (s.startsWith('\x89PNG')) return 'png';
+  if (b[0] === 0xff && b[1] === 0xd8) return 'jpg';
+  if (s.startsWith('GIF8')) return 'gif';
+  if (s.startsWith('BM')) return 'bmp';
+  if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'webp';
+  if (s.startsWith('8BPS')) return 'psd';
+  if (s.startsWith('DDS ')) return 'dds';
+  if (s.startsWith('II*\0') || s.startsWith('MM\0*')) return 'tiff';
+  if (/tga/i.test(hint)) return 'tga';
+  return '';
+}
+
+// Об'єднане зображення з PSD (8 або 16 біт, RGB або градації сірого). Альфу відкидаємо: для перегляду важливий колір.
+function decodePSD(b) {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const psb = dv.getUint16(4) === 2;
+  const channels = dv.getUint16(12), height = dv.getUint32(14), width = dv.getUint32(18), depth = dv.getUint16(22), mode = dv.getUint16(24);
+  if ((depth !== 8 && depth !== 16) || (mode !== 1 && mode !== 3)) throw new Error(`PSD: непідтримуваний формат (${depth} біт, режим ${mode})`);
+  let off = 26;
+  off += 4 + dv.getUint32(off); // color mode data
+  off += 4 + dv.getUint32(off); // image resources
+  off += psb ? 8 + Number(dv.getBigUint64(off)) : 4 + dv.getUint32(off); // layers and masks
+  const compression = dv.getUint16(off); off += 2;
+  const bpc = depth / 8, rowBytes = width * bpc, plane = width * height;
+  const used = mode === 3 ? Math.min(channels, 3) : 1;
+  const rgba = new Uint8ClampedArray(plane * 4).fill(255);
+  const put = (c, y, row) => {
+    for (let x = 0; x < width; x++) {
+      const v = row[x * bpc];
+      const i = (y * width + x) * 4;
+      if (mode === 1) { rgba[i] = rgba[i + 1] = rgba[i + 2] = v; } else rgba[i + c] = v;
+    }
+  };
+  if (compression === 0) {
+    for (let c = 0; c < used; c++) for (let y = 0; y < height; y++) put(c, y, b.subarray(off + (c * height + y) * rowBytes));
+  } else if (compression === 1) {
+    const counts = [];
+    for (let i = 0; i < channels * height; i++) { counts.push(psb ? dv.getUint32(off) : dv.getUint16(off)); off += psb ? 4 : 2; }
+    const row = new Uint8Array(rowBytes);
+    for (let c = 0; c < used; c++) {
+      for (let y = 0; y < height; y++) {
+        const end = off + counts[c * height + y];
+        let p = off, o = 0;
+        while (p < end && o < rowBytes) {
+          const n = (b[p++] << 24) >> 24;
+          if (n >= 0) { row.set(b.subarray(p, p + n + 1), o); p += n + 1; o += n + 1; }
+          else if (n !== -128) { row.fill(b[p++], o, o + 1 - n); o += 1 - n; }
+        }
+        put(c, y, row);
+        off = end;
+      }
+    }
+  } else throw new Error('PSD: невідоме стиснення');
+  return new ImageData(rgba, width, height);
+}
+
+const tgaParser = new TGALoader();
+async function decodeTexture(url, hint) {
+  const blob = await (await fetch(url)).blob();
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const kind = sniffImage(bytes, `${blob.type} ${hint}`);
+  let source;
+  if (kind === 'psd') source = decodePSD(bytes);
+  else if (kind === 'tga') { const t = tgaParser.parse(bytes.buffer); source = new ImageData(new Uint8ClampedArray(t.data.buffer), t.width, t.height); }
+  else if (['png', 'jpg', 'gif', 'bmp', 'webp'].includes(kind)) source = blob;
+  else throw new Error(`формат ${kind || 'невідомий'} не підтримується браузером`);
+  return createImageBitmap(source, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+
+// Завантажувач для всіх текстур FBX. Файл, якого немає ні у FBX, ні серед знайдених, позначається як відсутній
+// (без запитів до сайту), а матеріал потім отримує дефолтний вигляд замість чорного.
+class SmartTextureLoader {
+  constructor(manager, missing, onFail) { this.manager = manager; this.missing = missing; this.onFail = onFail; this.path = ''; }
+  setPath(p) { this.path = p || ''; return this; }
+  load(url) {
+    const texture = new THREE.Texture();
+    const name = baseName(url);
+    const resolved = this.manager.resolveURL(url);
+    const fail = () => { texture.userData.failed = true; if (name) this.missing.add(name); };
+    if (!/^(blob|data):/.test(resolved)) { fail(); return texture; }
+    this.manager.itemStart(resolved);
+    decodeTexture(resolved, name)
+      .then((img) => { texture.image = img; texture.flipY = false; texture.needsUpdate = true; })
+      .catch((e) => { console.warn(`Текстура ${name || '(вбудована)'}: ${e.message}`); fail(); this.onFail?.(texture); })
+      .finally(() => this.manager.itemEnd(resolved));
+    return texture;
+  }
+}
+
+// ---------------------------------------------------------------- materials
+const TEX_SLOTS = ['map', 'normalMap', 'bumpMap', 'specularMap', 'emissiveMap', 'alphaMap', 'aoMap', 'lightMap', 'displacementMap'];
+const DEFAULT_COLOR = 0xc8c8c8;
+const isDark = (c) => !c || c.r + c.g + c.b < 0.03;
+
+function makeDefaultMaterial(src, keepColor = false) {
+  const m = new THREE.MeshStandardMaterial({ name: src?.name || 'default', color: DEFAULT_COLOR, roughness: 0.7, metalness: 0 });
+  if (src) {
+    m.side = src.side;
+    m.vertexColors = src.vertexColors;
+    // справжній колір матеріалу зберігаємо; білий або чорний — це лише множник для текстури
+    if (keepColor && !isDark(src.color) && Math.min(src.color.r, src.color.g, src.color.b) < 0.8) m.color.copy(src.color);
+  }
+  m.userData.fallback = true;
+  return m;
+}
+
+// Матеріал без знайденої текстури, чорний матеріал або його відсутність замінюються дефолтним. Повертає кількість замін.
+function applyMaterialFallbacks(root) {
+  const replaced = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.mannequin) return;
+    const col = o.geometry?.attributes?.color;
+    let blackVC = false;
+    if (col) { blackVC = true; for (let i = 0; i < col.array.length && blackVC; i++) if (Math.abs(col.array[i]) > 0.02) blackVC = false; }
+    const fix = (m) => {
+      if (!m) return makeDefaultMaterial(null);
+      if (m.userData.fallback) return m;
+      if (blackVC && m.vertexColors) { m.vertexColors = false; m.needsUpdate = true; }
+      if (replaced.has(m)) return replaced.get(m);
+      let lostMap = false;
+      for (const k of TEX_SLOTS) {
+        if (!m[k]?.userData?.failed) continue;
+        if (k === 'map') lostMap = true;
+        m[k] = null;
+        m.needsUpdate = true;
+      }
+      const noMaterial = m.name === THREE.Loader.DEFAULT_MATERIAL_NAME;
+      const dark = !m.map && !m.vertexColors && isDark(m.color) && isDark(m.emissive);
+      const out = noMaterial || lostMap || dark ? makeDefaultMaterial(m, lostMap && !noMaterial) : m;
+      replaced.set(m, out);
+      if (out !== m) m.dispose();
+      return out;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+  });
+  return [...replaced].filter(([a, b]) => a !== b).length;
+}
+
+// ---------------------------------------------------------------- mannequin
+// Розпізнає гуманоїдний скелет за назвами й ієрархією кісток (Mixamo, AdvancedSkeleton, Unreal, 3ds Max Biped тощо).
+const HELPER_BONE_RE = /twist|roll|part\d|helper|bend|adjust|correct|(^|[^a-z])ik|pole|ctrl|control|target|nub|end|attach|socket|weapon|prop/;
+const FINGER_RE = /thumb|index|middle|ring|pinky|pinkie|little|finger|digit|carpal|nail/;
+
+function boneSide(raw) {
+  const lower = raw.toLowerCase();
+  if (/left/.test(lower) || /(^|[^a-z])l([^a-z]|$)/.test(lower) || /[a-z0-9]L$/.test(raw)) return 'L';
+  if (/right/.test(lower) || /(^|[^a-z])r([^a-z]|$)/.test(lower) || /[a-z0-9]R$/.test(raw)) return 'R';
+  return '';
+}
+
+function findHumanoid(root) {
+  const bones = [], info = new Map();
+  root.traverse((o) => {
+    if (!o.isBone) return;
+    const raw = o.name.replace(/^.*[:|]/, '');
+    let depth = 0;
+    for (let p = o.parent; p; p = p.parent) depth++;
+    bones.push(o);
+    info.set(o, { lower: raw.toLowerCase(), side: boneSide(raw), depth });
+  });
+  if (bones.length < 12) return null;
+  const isHelper = (b) => HELPER_BONE_RE.test(info.get(b).lower);
+  const top = (test) => bones.filter((b) => !isHelper(b) && test(info.get(b))).sort((a, b) => info.get(a).depth - info.get(b).depth)[0] || null;
+  const up = (b) => { let p = b?.parent; while (p?.isBone && isHelper(p)) p = p.parent; return p?.isBone ? p : null; };
+  const isAncestor = (a, b) => { for (let p = b?.parent; p; p = p.parent) if (p === a) return true; return false; };
+  const common = (a, b) => { for (let p = a; p?.isBone; p = p.parent) if (p === b || isAncestor(p, b)) return p; return null; };
+  // FBXLoader дублює кістку дочірньою з тим самим ім'ям, коли до скелета прив'язано кілька мешів — такі дублікати пропускаємо
+  const kids = (b) => b.children.filter((c) => c.isBone && c.name !== b.name);
+
+  const h = {};
+  for (const s of ['L', 'R']) {
+    const hand = top((i) => i.side === s && /hand|wrist/.test(i.lower) && !FINGER_RE.test(i.lower));
+    const foot = top((i) => i.side === s && /foot|ankle/.test(i.lower) && !/toe|ball/.test(i.lower));
+    const lowerArm = up(hand), upperArm = up(lowerArm), lowerLeg = up(foot), upperLeg = up(lowerLeg);
+    if (!hand || !foot || !upperArm || !upperLeg) return null;
+    const toe = kids(foot).find((c) => /toe|ball/.test(info.get(c).lower)) || null;
+    h[s] = { hand, lowerArm, upperArm, foot, lowerLeg, upperLeg, toe, toeEnd: toe ? kids(toe)[0] || null : null, fingers: kids(hand) };
+  }
+  const head = top((i) => !i.side && /head/.test(i.lower));
+  const chest = common(h.L.upperArm, h.R.upperArm);
+  const hips = common(h.L.upperLeg, h.R.upperLeg);
+  if (!head || !chest || !hips || !isAncestor(chest, head) || !(hips === chest || isAncestor(hips, chest))) return null;
+  for (const s of ['L', 'R']) {
+    const c = up(h[s].upperArm);
+    h[s].clavicle = c && c !== chest && isAncestor(chest, c) ? c : null;
+  }
+  const n = up(head);
+  h.neck = n && n !== chest && isAncestor(chest, n) ? n : null;
+  h.torsoTop = h.neck || chest;
+  h.chain = [];
+  for (let b = h.torsoTop; b !== hips; b = b.parent) { if (!b) return null; h.chain.unshift(b); }
+  h.chain.unshift(hips);
+  let headEnd = null;
+  head.traverse((c) => { if (!headEnd && c !== head && c.isBone && /end|top|nub/.test(c.name.toLowerCase())) headEnd = c; });
+  Object.assign(h, { head, chest, hips, headEnd });
+  return h;
+}
+
+// Манекен з капсул, прикріплених до кісток: рухається разом зі скелетом. Розміри — від зросту скелета.
+function buildMannequin(h) {
+  h.hips.updateWorldMatrix(true, true);
+  const P = (b) => b.getWorldPosition(new THREE.Vector3());
+  const S = P(h.head).distanceTo(P(h.L.foot).add(P(h.R.foot)).multiplyScalar(0.5));
+  if (!(S > 1e-6)) return 0;
+  const lateral = P(h.R.upperArm).sub(P(h.L.upperArm));
+  if (lateral.lengthSq() < 1e-12) lateral.set(1, 0, 0);
+  lateral.normalize();
+  const material = new THREE.MeshStandardMaterial({ name: 'mannequin', color: 0xb7c0cc, roughness: 0.55, metalness: 0 });
+  const m = new THREE.Matrix4(), basis = new THREE.Matrix4(), q = new THREE.Quaternion();
+  let parts = 0;
+
+  const place = (parent, geometry, center, yDir, sx = 1, sz = 1) => {
+    const y = yDir.clone().normalize();
+    const x = lateral.clone().addScaledVector(y, -lateral.dot(y));
+    if (x.lengthSq() < 1e-6) x.set(0, 0, 1).addScaledVector(y, -y.z);
+    if (x.lengthSq() < 1e-6) x.set(1, 0, 0).addScaledVector(y, -y.x);
+    x.normalize();
+    q.setFromRotationMatrix(basis.makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+    m.compose(center, q, new THREE.Vector3(sx, 1, sz)).premultiply(parent.matrixWorld.clone().invert());
+    const mesh = new THREE.Mesh(geometry, material);
+    m.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    mesh.userData.mannequin = true;
+    mesh.frustumCulled = false;
+    parent.add(mesh);
+    parts++;
+  };
+  const capsule = (parent, a, b, r, { trimB = 0, sz = 1 } = {}) => {
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    if (len < 1e-6) return;
+    dir.divideScalar(len);
+    const end = b.clone().addScaledVector(dir, -Math.min(trimB, len * 0.9));
+    place(parent, new THREE.CapsuleGeometry(r, Math.max(a.distanceTo(end), 1e-4), 6, 16), a.clone().add(end).multiplyScalar(0.5), dir, 1, sz);
+  };
+
+  // тулуб і таз
+  const chain = h.chain;
+  for (let i = 0; i + 1 < chain.length; i++) {
+    const last = i + 2 === chain.length;
+    const r = S * (last ? 0.1 : 0.09);
+    capsule(chain[i], P(chain[i]), P(chain[i + 1]), r, { sz: 0.62, trimB: last ? r * 0.8 : 0 });
+  }
+  capsule(h.hips, P(h.L.upperLeg), P(h.R.upperLeg), S * 0.075);
+
+  // шия й голова
+  const neckBase = h.torsoTop, hp = P(h.head);
+  if (neckBase !== h.head) capsule(neckBase, P(neckBase), hp, S * 0.035);
+  let center, r, upDir = hp.clone().sub(P(neckBase));
+  if (h.headEnd) {
+    const he = P(h.headEnd);
+    center = hp.clone().add(he).multiplyScalar(0.5);
+    r = THREE.MathUtils.clamp(hp.distanceTo(he) * 0.55, S * 0.06, S * 0.25);
+    upDir = he.sub(hp);
+  } else {
+    r = S * 0.075;
+    center = hp.clone().addScaledVector(upDir.clone().normalize(), r * 0.9);
+  }
+  if (upDir.lengthSq() < 1e-12) upDir.set(0, 1, 0);
+  place(h.head, new THREE.SphereGeometry(r, 24, 16), center, upDir, 0.9, 0.95);
+
+  // руки й ноги
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  for (const s of ['L', 'R']) {
+    const a = h[s];
+    capsule(a.clavicle || h.chest, a.clavicle ? P(a.clavicle) : P(neckBase), P(a.upperArm), S * 0.038);
+    capsule(a.upperArm, P(a.upperArm), P(a.lowerArm), S * 0.04);
+    capsule(a.lowerArm, P(a.lowerArm), P(a.hand), S * 0.034);
+
+    const hw = P(a.hand);
+    let dir = null;
+    if (a.fingers.length) {
+      dir = a.fingers.reduce((acc, f) => acc.add(P(f)), new THREE.Vector3()).divideScalar(a.fingers.length).sub(hw);
+      if (dir.length() < S * 0.02) dir = null;
+    }
+    if (!dir) dir = hw.clone().sub(P(a.lowerArm));
+    const handLen = THREE.MathUtils.clamp((a.fingers.length ? dir.length() * 1.8 : S * 0.1), S * 0.08, S * 0.16);
+    const rh = S * 0.03;
+    capsule(a.hand, hw, hw.clone().addScaledVector(dir.normalize(), handLen), rh, { trimB: rh });
+
+    capsule(a.upperLeg, P(a.upperLeg), P(a.lowerLeg), S * 0.058);
+    capsule(a.lowerLeg, P(a.lowerLeg), P(a.foot), S * 0.048);
+
+    const fp = P(a.foot);
+    const tip = a.toeEnd ? P(a.toeEnd)
+      : a.toe ? P(a.toe).sub(fp).multiplyScalar(1.4).add(fp)
+      : fp.clone().addScaledVector(new THREE.Vector3().crossVectors(worldUp, lateral), S * 0.13);
+    const rf = S * 0.036;
+    const ground = Math.min(tip.y, fp.y - S * 0.03);
+    const heel = fp.clone();
+    const back = tip.clone().sub(fp).setY(0);
+    if (back.lengthSq() > 1e-12) heel.addScaledVector(back.normalize(), -S * 0.035);
+    heel.y = tip.y = ground + rf * 0.85;
+    capsule(a.foot, heel, tip, rf, { trimB: rf * 0.9, sz: 0.75 });
+  }
+  return parts;
 }
 
 function friendlyParseError(e) {
@@ -491,12 +803,13 @@ function clearModel() {
 
 function parseFBX(buffer, textureMap) {
   const manager = new THREE.LoadingManager();
-  manager.setURLModifier((url) => textureMap.get(baseName(url)) || url);
-  manager.addHandler(/\.tga$/i, new TGALoader(manager));
+  manager.setURLModifier((url) => lookupTexture(textureMap, baseName(url)) || url);
   const missing = new Set();
-  manager.onError = (url) => { const n = baseName(url); if (n) missing.add(n); };
-  const loader = new FBXLoader(manager);
   let object;
+  // Текстура не розпізналась уже після показу моделі — перефарбовуємо її матеріал у дефолтний.
+  const onFail = () => { if (object && view.root === object) { applyMaterialFallbacks(object); applyWireframe(); } };
+  manager.addHandler(/./, new SmartTextureLoader(manager, missing, onFail));
+  const loader = new FBXLoader(manager);
   try {
     object = loader.parse(buffer, '');
   } catch (e) {
@@ -530,9 +843,16 @@ function showModel(object, meta, ownedUrls, missing) {
   });
   view.hasMeshes = meshes > 0;
   view.hasBones = bones > 0;
+  applyMaterialFallbacks(object);
+  // Анімація без моделі: для гуманоїдного скелета показуємо стандартний манекен (до запуску анімації, поки скелет у вихідній позі).
+  let mannequin = 0;
+  if (!view.hasMeshes && view.hasBones) {
+    const humanoid = findHumanoid(object);
+    if (humanoid) mannequin = buildMannequin(humanoid);
+  }
 
   view.skeleton = new THREE.SkeletonHelper(object);
-  view.skeleton.visible = view.showSkeleton || !view.hasMeshes;
+  view.skeleton.visible = view.showSkeleton || (!view.hasMeshes && !mannequin);
   scene.add(view.skeleton);
   applyWireframe();
 
@@ -564,7 +884,7 @@ function showModel(object, meta, ownedUrls, missing) {
   badge.className = `badge ${meta.source}`;
   const parts = [];
   if (view.hasMeshes) parts.push(`${nf.format(verts)} ${plural(verts, 'вершина', 'вершини', 'вершин')}`, `${nf.format(Math.round(tris))} ${plural(Math.round(tris), 'трикутник', 'трикутники', 'трикутників')}`);
-  else parts.push(bones ? 'лише скелет' : 'без полігональної геометрії');
+  else parts.push(mannequin ? 'без моделі, показано манекен' : bones ? 'лише скелет' : 'без полігональної геометрії');
   if (bones) parts.push(`${nf.format(bones)} ${plural(bones, 'кістка', 'кістки', 'кісток')}`);
   parts.push(`${view.clips.length} ${plural(view.clips.length, 'анімація', 'анімації', 'анімацій')}`, formatBytes(meta.size));
   $('info-stats').textContent = parts.join(' · ');
@@ -583,8 +903,8 @@ function showModel(object, meta, ownedUrls, missing) {
       if (view.meta !== meta || !missing.size) return;
       const list = [...missing].slice(0, 5).join(', ') + (missing.size > 5 ? '…' : '');
       toast(meta.source === 'drive'
-        ? `Не знайдено текстур: ${list}. Вбудуйте їх у FBX (Embed Media) або покладіть у ту саму папку на Диску.`
-        : `Не знайдено текстур: ${list}. Перетягніть їх у вікно разом із FBX або вбудуйте в FBX (Embed Media).`, 'warn', 9000);
+        ? `Не знайдено текстур: ${list}. Замість них показано стандартний матеріал. Покладіть текстури (PNG, JPG, TGA або PSD) на Google Диск у будь-яку папку, яку бачить команда, або вбудуйте їх у FBX (Embed Media).`
+        : `Не знайдено текстур: ${list}. Замість них показано стандартний матеріал. Перетягніть текстури у вікно разом із FBX або вбудуйте їх у FBX (Embed Media).`, 'warn', 12000);
     }, 2500);
   }
 }
@@ -781,7 +1101,7 @@ function handleLocalFiles(fileList) {
     if (!IMAGE_RE.test(f.name)) continue;
     const key = f.name.toLowerCase();
     if (local.textures.has(key)) URL.revokeObjectURL(local.textures.get(key));
-    local.textures.set(key, URL.createObjectURL(f));
+    local.textures.set(key, URL.createObjectURL(f.slice(0, f.size, mimeFor(f.name))));
     images++;
   }
   const fbx = files.filter((f) => FBX_RE.test(f.name));
@@ -965,6 +1285,7 @@ $('sign-out').addEventListener('click', async () => {
   await cacheClear();
   if (view.meta?.source === 'drive') clearModel();
   Object.assign(drive, { rootId: '', stack: [], items: [], activeId: null });
+  texSearchCache.clear();
   $('file-list').replaceChildren();
   $('breadcrumbs').replaceChildren();
   $('list-tools').hidden = true;
@@ -1088,6 +1409,7 @@ async function openRoot(folderId) {
   if (!/^[\w-]+$/.test(folderId)) { renderListMessage('Неправильне посилання на папку.', true); return; }
   drive.rootId = folderId;
   drive.stack = [];
+  texSearchCache.clear();
   renderBreadcrumbs();
   renderListMessage('Завантажую папку…');
   try {
@@ -1185,7 +1507,7 @@ function renderDriveList() {
 
 $('filter').addEventListener('input', renderDriveList);
 $('sort').addEventListener('change', renderDriveList);
-$('refresh').addEventListener('click', () => loadCurrentFolder());
+$('refresh').addEventListener('click', () => { texSearchCache.clear(); loadCurrentFolder(); });
 
 async function openDriveFileById(fileId) {
   if (!/^[\w-]+$/.test(fileId)) return;
@@ -1222,7 +1544,7 @@ async function openDriveItem(item, folderItems) {
       cachePut(key, item.id, buffer);
     }
     showLoading('Підтягую текстури…');
-    const textures = await resolveDriveTextures(buffer, folderItems, ctl.abort.signal);
+    const textures = await resolveDriveTextures(buffer, folderItems, item.parent || drive.stack.at(-1)?.id || '', ctl.abort.signal);
     if (!isCurrent(ctl)) { for (const u of textures.values()) URL.revokeObjectURL(u); return; }
     showLoading('Розбираю FBX…');
     await nextPaint();
@@ -1259,13 +1581,55 @@ async function downloadDriveFile(item, signal, onProgress) {
   return out.buffer;
 }
 
-// Текстури, що лежать окремими файлами в тій самій папці на Диску.
-async function resolveDriveTextures(buffer, folderItems, signal) {
+// Пошук текстур за назвою по всьому Диску (свої файли й ті, якими поділилися). Результат пам'ятаємо до оновлення списку.
+const texSearchCache = new Map(); // stem → items[]
+async function searchDriveTextures(stems, signal) {
+  const todo = stems.filter((s) => !texSearchCache.has(s));
+  for (let i = 0; i < todo.length; i += 15) {
+    const chunk = todo.slice(i, i + 15);
+    const names = chunk.map((s) => `name contains '${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(' or ');
+    const data = await (await driveFetch('files', {
+      q: `(${names}) and trashed = false and mimeType != '${FOLDER_MIME}'`,
+      fields: 'files(id, name, mimeType, size, modifiedTime, md5Checksum, parents)',
+      pageSize: '200',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true',
+    }, { signal })).json();
+    for (const s of chunk) texSearchCache.set(s, []);
+    for (const item of (data.files || []).map(normalizeItem)) {
+      if (item.kind === 'image' && texSearchCache.has(stemOf(item.name))) texSearchCache.get(stemOf(item.name)).push(item);
+    }
+  }
+  return stems.flatMap((s) => texSearchCache.get(s) || []);
+}
+
+// Текстури, на які посилається FBX: спершу в тій самій папці, потім будь-де на Диску.
+// Підходить і той самий файл з іншим розширенням (у FBX .psd, на Диску .png).
+async function resolveDriveTextures(buffer, folderItems, folderId, signal) {
   const map = new Map();
-  const images = (folderItems || []).filter((i) => i.kind === 'image');
-  if (!images.length) return map;
-  const wanted = findReferencedNames(buffer, images.map((i) => i.name));
-  await Promise.all(images.filter((img) => wanted.has(img.name.toLowerCase())).map(async (img) => {
+  const refs = extractTextureRefs(buffer);
+  if (!refs.size) return map;
+  const refByStem = new Map([...refs].map((r) => [stemOf(r), r]));
+  const pathIds = new Set(drive.stack.map((f) => f.id));
+  const best = new Map(); // stem → { item, score }
+  const consider = (item, sameFolder) => {
+    const stem = stemOf(item.name);
+    if (item.kind !== 'image' || !refByStem.has(stem)) return;
+    const score = (sameFolder || item.parent === folderId ? 8 : pathIds.has(item.parent) ? 4 : 0) + (refs.has(item.name.toLowerCase()) ? 2 : 0);
+    const cur = best.get(stem);
+    if (!cur || score > cur.score || (score === cur.score && item.modifiedTime > cur.item.modifiedTime)) best.set(stem, { item, score });
+  };
+  for (const item of folderItems || []) consider(item, true);
+  const unresolved = [...refByStem.keys()].filter((s) => !best.has(s));
+  if (unresolved.length) {
+    try {
+      for (const item of await searchDriveTextures(unresolved, signal)) consider(item, false);
+    } catch (e) {
+      if (e.name === 'AbortError' || e instanceof AuthError) throw e;
+      console.warn('Пошук текстур на Диску не вдався:', e);
+    }
+  }
+  await Promise.all([...best.values()].map(async ({ item: img }) => {
     try {
       const key = cacheKey(img);
       let data = await cacheGet(key);
