@@ -69,7 +69,7 @@
 | Віконце налаштувань (шестерня) | `panel/settings.js`, `panel/template.js`; нове налаштування — поле в `core/settings.js` |
 | Колір папки в дереві Диска, палітра | `panel/folder-colors.js`, показ у `panel/drive-list.js` |
 | Режими керування мишею, огляд правою кнопкою, політ на W A S D | `scene/navigation.js`; курсори — `scene/cursors.js`; список режимів у віконці — `panel/template.js` |
-| Кнопка «Скачати», папка для завантаження | `app/download.js`; кнопка — `scene/hud/toolbar.js` |
+| Кнопка «Скачати», папка для завантаження | `app/download.js` (`downloadDriveItem`); кнопка над сценою — `scene/hud/toolbar.js`, кнопка в рядку файла — `panel/drive-list.js` |
 | Інформація про FBX над сценою | `scene/hud/info.js`; нові числа рахує `scene/model.js` і передає в `stats` |
 | Вигляд скелета, каркас, сітка, стеження | `scene/model.js`, `scene/hud/toolbar.js`, `scene/stage.js`, `scene/camera.js` |
 | Види камери (зверху, спереду, справа), вказівник осей | `scene/hud/gizmo.js`, `setView` у `scene/camera.js` |
