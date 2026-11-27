@@ -3,8 +3,12 @@ import { on } from '../core/bus.js';
 import { EV } from '../core/events.js';
 import { dtf, formatBytes } from '../core/format.js';
 import { openDriveItem } from '../app/index.js';
-import { drive, enterFolder, goToCrumb, refreshFolder } from '../drive/index.js';
+import { AuthError, drive, goToCrumb, listFolder, refreshFolder } from '../drive/index.js';
 import { ICONS } from './icons.js';
+
+// Дерево папок Диска. Стан живе лише тут: які папки розгорнуті (expanded) і що в них уже завантажено (nodes).
+// Ключ папки — шлях з id від кореня («id/id»), бо ярлик може показати ту саму папку в кількох місцях.
+const tree = { rootId: '', expanded: new Set(), nodes: new Map() };
 
 function renderBreadcrumbs() {
   const nav = $('breadcrumbs');
@@ -28,44 +32,137 @@ export function renderListMessage(text, isError = false) {
   $('file-list').replaceChildren(li);
 }
 
+const isListed = (i) => i.kind === 'folder' || i.kind === 'fbx';
+
+function sortedItems(items, sort) {
+  return items.filter(isListed).sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
+    if (sort === 'new' && a.kind === 'fbx') return (b.modifiedTime || '').localeCompare(a.modifiedTime || '');
+    return a.name.localeCompare(b.name, 'uk', { numeric: true, sensitivity: 'base' });
+  });
+}
+
+async function loadChildren(folder, key) {
+  const node = { items: null, error: null };
+  tree.nodes.set(key, node);
+  let items = null;
+  try {
+    items = await listFolder(folder.id);
+  } catch (e) {
+    if (e instanceof AuthError) return;
+    node.error = e;
+  }
+  // Запізніла відповідь: дерево вже скинули чи оновили або сесія закінчилась.
+  if (tree.nodes.get(key) !== node || drive.state !== 'signed-in') return;
+  if (items) {
+    // parent потрібен, щоб текстури шукались поруч із файлом.
+    for (const i of items) i.parent = folder.id;
+    node.items = items;
+    loadExpanded(items, `${key}/`);
+  }
+  renderDriveList();
+}
+
+// Довантажує вміст розгорнутих папок, якого ще немає: після оновлення списку або коли завантажилась батьківська папка.
+function loadExpanded(items, path) {
+  for (const i of items) {
+    if (i.kind === 'folder' && tree.expanded.has(path + i.id) && !tree.nodes.has(path + i.id)) loadChildren(i, path + i.id);
+  }
+}
+
+function toggleFolder(item, key) {
+  if (tree.expanded.has(key)) tree.expanded.delete(key);
+  else {
+    tree.expanded.add(key);
+    const node = tree.nodes.get(key);
+    if (!node || node.error) loadChildren(item, key);
+  }
+  renderDriveList();
+}
+
+// Рядок-примітка під розгорнутою папкою, у якій нема чого показати.
+function noteRows(node, depth) {
+  if (!node) return [];
+  if (node.error) return [{ note: node.error.message, isError: true, depth }];
+  if (!node.items) return [{ note: 'Завантажую…', depth }];
+  return node.items.some(isListed) ? [] : [{ note: 'Порожньо', depth }];
+}
+
+// Рядки дерева зверху вниз. Під час пошуку папка з видимими нащадками показується розгорнутою, хоч би як її лишили.
+function treeRows(items, depth, path, q, sort) {
+  const rows = [];
+  for (const item of sortedItems(items, sort)) {
+    const match = !q || item.name.toLowerCase().includes(q);
+    if (item.kind === 'fbx') {
+      if (match) rows.push({ item, depth, siblings: items });
+      continue;
+    }
+    const key = path + item.id;
+    const node = tree.nodes.get(key);
+    const expanded = tree.expanded.has(key);
+    const inner = node?.items && (q || expanded) ? treeRows(node.items, depth + 1, `${key}/`, q, sort) : [];
+    if (!match && !inner.length) continue;
+    const open = expanded || inner.length > 0;
+    rows.push({ item, depth, key, open });
+    if (open) rows.push(...(inner.length ? inner : noteRows(node, depth + 1)));
+  }
+  return rows;
+}
+
+function renderRow(row) {
+  const li = document.createElement('li');
+  li.style.setProperty('--depth', row.depth);
+  if (row.note) {
+    li.className = `note${row.isError ? ' error' : ''}`;
+    li.textContent = row.note;
+    return li;
+  }
+  const { item } = row;
+  const isFolder = item.kind === 'folder';
+  li.className = item.kind;
+  const b = document.createElement('button');
+  if (item.id === drive.activeId) b.className = 'active';
+  b.innerHTML = isFolder
+    ? `<span class="arrow">${ICONS.arrow}</span><span class="ico">${ICONS.folder}</span><span class="name"></span>`
+    : `<span class="ico">${ICONS.file}</span><span class="name"></span><span class="meta"></span>`;
+  b.querySelector('.name').textContent = item.name;
+  b.title = item.name;
+  if (isFolder) {
+    b.setAttribute('aria-expanded', String(row.open));
+    b.addEventListener('click', () => toggleFolder(item, row.key));
+  } else {
+    const meta = [];
+    if (item.size) meta.push(formatBytes(item.size));
+    if (item.modifiedTime) meta.push(dtf.format(new Date(item.modifiedTime)));
+    if (item.modifiedBy) meta.push(item.modifiedBy);
+    b.querySelector('.meta').textContent = meta.join(' · ');
+    b.addEventListener('click', () => openDriveItem(item, row.siblings));
+  }
+  li.append(b);
+  return li;
+}
+
 function renderDriveList() {
-  if (!drive.stack.length || !drive.items) return;
+  if (drive.state !== 'signed-in' || !drive.stack.length || !drive.items) return;
   const ul = $('file-list');
   const q = $('filter').value.trim().toLowerCase();
-  const sort = $('sort').value;
-  const visible = drive.items
-    .filter((i) => (i.kind === 'folder' || i.kind === 'fbx') && (!q || i.name.toLowerCase().includes(q)))
-    .sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
-      if (sort === 'new' && a.kind === 'fbx') return (b.modifiedTime || '').localeCompare(a.modifiedTime || '');
-      return a.name.localeCompare(b.name, 'uk', { numeric: true, sensitivity: 'base' });
-    });
-  if (!visible.length) {
+  const rows = treeRows(drive.items, 0, '', q, $('sort').value);
+  if (!rows.length) {
     renderListMessage(q ? 'Нічого не знайдено.' : 'У цій папці поки немає FBX-файлів.');
     return;
   }
-  ul.replaceChildren(...visible.map((item) => {
-    const li = document.createElement('li');
-    li.className = item.kind;
-    const b = document.createElement('button');
-    if (item.id === drive.activeId) b.className = 'active';
-    b.innerHTML = `<span class="ico">${item.kind === 'folder' ? ICONS.folder : ICONS.file}</span><span class="name"></span><span class="meta"></span>`;
-    b.querySelector('.name').textContent = item.name;
-    b.title = item.name;
-    const meta = [];
-    if (item.kind === 'fbx') {
-      if (item.size) meta.push(formatBytes(item.size));
-      if (item.modifiedTime) meta.push(dtf.format(new Date(item.modifiedTime)));
-      if (item.modifiedBy) meta.push(item.modifiedBy);
-    } else meta.push('папка');
-    b.querySelector('.meta').textContent = meta.join(' · ');
-    b.addEventListener('click', () => {
-      if (item.kind === 'folder') { $('filter').value = ''; enterFolder(item); }
-      else openDriveItem(item, drive.items);
-    });
-    li.append(b);
-    return li;
-  }));
+  const top = ul.scrollTop;
+  ul.replaceChildren(...rows.map(renderRow));
+  ul.scrollTop = top;
+}
+
+// Вміст кореневої папки завантажено. Якщо це та сама папка (оновлення), розгорнуті папки лишаються і завантажуються наново.
+function showDriveItems() {
+  if (tree.rootId !== drive.rootId) { tree.rootId = drive.rootId; tree.expanded.clear(); }
+  tree.nodes.clear();
+  loadExpanded(drive.items, '');
+  $('list-tools').hidden = false;
+  renderDriveList();
 }
 
 export function initDriveList() {
@@ -74,7 +171,7 @@ export function initDriveList() {
   $('refresh').addEventListener('click', refreshFolder);
 
   on(EV.DRIVE_CRUMBS, renderBreadcrumbs);
-  on(EV.DRIVE_MESSAGE, ({ text, isError }) => renderListMessage(text, isError));
-  on(EV.DRIVE_ITEMS, () => { $('list-tools').hidden = false; renderDriveList(); });
+  on(EV.DRIVE_MESSAGE, ({ text, isError }) => { tree.nodes.clear(); renderListMessage(text, isError); });
+  on(EV.DRIVE_ITEMS, showDriveItems);
   on(EV.DRIVE_ACTIVE, renderDriveList);
 }
