@@ -12,7 +12,7 @@ export const download = { canPickFolder: typeof window.showDirectoryPicker === '
 // Вибрана папка — FileSystemDirectoryHandle. У localStorage його не покласти, тому між відвідинами він лежить в IndexedDB.
 const DB_NAME = 'fbx-preview', STORE = 'handles', DIR_KEY = 'download-dir';
 let dir = null;
-let busy = false;
+const busy = new Set(); // id файлів, які зараз зберігаються: повторний клік по тому самому файлу нічого не робить
 
 function withStore(mode, run) {
   return new Promise((resolve, reject) => {
@@ -72,19 +72,19 @@ function saveViaBrowser(name, buffer) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function downloadCurrent() {
-  const meta = view.meta;
-  if (busy || meta?.source !== 'drive') return;
-  busy = true;
+// Зберігає файл з Диска: відкритий у сцені (кнопка над сценою) або будь-який зі списку (кнопка в рядку).
+// item — { id, name, size, md5, modifiedTime }, як у списку Диска.
+export async function downloadDriveItem(item) {
+  if (busy.has(item.id)) return;
+  busy.add(item.id);
   try {
     if (dir && !(await canWrite())) {
       toast(`Немає дозволу записувати в папку «${dir.name}».`, 'error', undefined, 'Натисніть «Скачати» ще раз і дозвольте доступ у вікні браузера або виберіть іншу папку в налаштуваннях.');
       return;
     }
-    // Щойно відкритий файл уже лежить у кеші, тож повторно з Диска він зазвичай не качається.
-    const item = { id: meta.fileId, name: meta.name, size: meta.size, md5: meta.md5, modifiedTime: meta.modifiedTime };
+    // Уже відкритий файл лежить у кеші, тож повторно з Диска він зазвичай не качається.
     const buffer = (await cacheGet(cacheKey(item))) || await downloadDriveFile(item, undefined, () => {});
-    const name = meta.name.replace(/[\\/:*?"<>|]/g, '_'); // символи, яких не можна в імені файла на Windows
+    const name = item.name.replace(/[\\/:*?"<>|]/g, '_'); // символи, яких не можна в імені файла на Windows
     if (dir) {
       const existed = await writeToFolder(name, buffer);
       toast(`${existed ? 'Замінено в папці' : 'Збережено в папку'} «${dir.name}»: ${name}`, 'info', undefined, '');
@@ -97,8 +97,14 @@ async function downloadCurrent() {
     if (e.name === 'NotFoundError' && dir) toast(`Папку «${dir.name}» не знайдено.`, 'error', undefined, 'Можливо, її перейменували або видалили. Виберіть папку заново в налаштуваннях.');
     else toast('Не вдалося зберегти файл.', 'error', undefined, e.message);
   } finally {
-    busy = false;
+    busy.delete(item.id);
   }
+}
+
+function downloadCurrent() {
+  const meta = view.meta;
+  if (meta?.source !== 'drive') return;
+  return downloadDriveItem({ id: meta.fileId, name: meta.name, size: meta.size, md5: meta.md5, modifiedTime: meta.modifiedTime });
 }
 
 export async function initDownload() {

@@ -8,7 +8,7 @@ import { openDriveFileById } from './drive-open.js';
 import { initDrive } from './session.js';
 import { initDownload } from './download.js';
 
-export { chooseDownloadFolder, clearDownloadFolder, download } from './download.js';
+export { chooseDownloadFolder, clearDownloadFolder, download, downloadDriveItem } from './download.js';
 export { handleLocalFiles, isLocalActive, local, openLocal } from './local.js';
 export { openDriveItem } from './drive-open.js';
 export { signOut } from './session.js';
