@@ -13,7 +13,6 @@ aside { position: relative; background: var(--panel); border-right: 1px solid va
 .popover { position: absolute; top: 46px; left: 8px; right: 8px; z-index: 10; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
 .popover .label { color: var(--muted); font-size: 12px; }
 .popover .label ~ .label { margin-top: 6px; }
-.popover .hint { color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-line; }
 #user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #download-folder { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #download-folder.unset { color: var(--muted); }

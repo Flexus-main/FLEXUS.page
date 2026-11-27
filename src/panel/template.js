@@ -40,10 +40,8 @@ export default /* html */ `
     <option value="wheel">Рух колесом</option>
     <option value="unity">Як в Unity</option>
   </select>
-  <div class="hint" id="mouse-hint"></div>
   <span class="label">Папка для кнопки «Скачати»</span>
   <div class="row"><span id="download-folder"></span><button class="btn small" id="download-pick">Вибрати…</button><button class="btn small" id="download-clear">Скинути</button></div>
-  <div class="hint" id="download-hint"></div>
 </div>
 <div id="folder-colors" role="menu" aria-label="Колір папки" hidden></div>
 
