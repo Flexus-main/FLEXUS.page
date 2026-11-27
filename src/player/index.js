@@ -3,7 +3,7 @@ import { $ } from '../core/dom.js';
 import { on } from '../core/bus.js';
 import { EV } from '../core/events.js';
 import { hotkey } from '../core/hotkeys.js';
-import { selectClip, setFps, setSpeed, setTime, stepFrame, toggleLoop, togglePlay, view } from '../scene/index.js';
+import { holdPlayback, selectClip, setFps, setSpeed, setTime, stepFrame, toggleLoop, togglePlay, view } from '../scene/index.js';
 
 function setAnimBarEnabled(enabled) {
   $('anim-bar').classList.toggle('disabled', !enabled);
@@ -41,9 +41,15 @@ function onClipSelected({ index, clip }) {
 function syncTimeline() {
   if (!view.action) return;
   const t = view.action.time;
-  $('timeline').value = String(t);
+  if (!view.scrubbing) $('timeline').value = String(t);
   $('t-cur').textContent = t.toFixed(2);
   $('f-cur').textContent = String(Math.round(t * view.fps));
+}
+
+function releaseTimeline() {
+  if (!view.scrubbing) return;
+  holdPlayback(false);
+  $('timeline').blur(); // якщо повзунок не зрушили, події change немає — фокус знімаємо самі, щоб працювали пробіл і стрілки
 }
 
 function updatePlayButton() {
@@ -62,6 +68,9 @@ export function initPlayer() {
   $('prev-frame').addEventListener('click', () => stepFrame(-1));
   $('next-frame').addEventListener('click', () => stepFrame(1));
   $('timeline').addEventListener('input', (e) => setTime(Number(e.target.value)));
+  $('timeline').addEventListener('pointerdown', (e) => { if (e.button === 0) holdPlayback(true); });
+  // Відпускання ловимо на вікні: кнопку можуть відпустити поза шкалою або поза сторінкою.
+  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, releaseTimeline);
   $('clip').addEventListener('change', (e) => selectClip(Number(e.target.value), true));
   $('speed').addEventListener('change', (e) => setSpeed(Number(e.target.value)));
   $('fps').addEventListener('change', (e) => {
