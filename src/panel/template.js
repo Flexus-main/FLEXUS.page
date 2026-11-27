@@ -11,6 +11,9 @@ export default /* html */ `
     <button class="icon-btn" id="link-btn" title="Відкрити папку Google Диска за посиланням" aria-label="Відкрити папку Google Диска за посиланням" aria-expanded="false" aria-controls="folder-form" disabled>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 9.4a3 3 0 0 0 4.2 0l2.1-2.1a3 3 0 0 0-4.2-4.2l-.7.7"/><path d="M9.4 6.6a3 3 0 0 0-4.2 0L3.1 8.7a3 3 0 0 0 4.2 4.2l.7-.7"/></svg>
     </button>
+    <button class="icon-btn" id="settings-btn" title="Налаштування" aria-label="Налаштування" aria-expanded="false" aria-controls="settings-menu">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6.8 1.5h2.4l.4 1.9 1.3.7 1.8-.6 1.2 2.1-1.4 1.3v1.4l1.4 1.3-1.2 2.1-1.8-.6-1.3.7-.4 1.9H6.8l-.4-1.9-1.3-.7-1.8.6-1.2-2.1 1.4-1.3V6.9L2.1 5.6l1.2-2.1 1.8.6 1.3-.7z"/><circle cx="8" cy="8" r="2.1"/></svg>
+    </button>
     <button class="icon-btn" id="account-btn" title="Увійти через Google" aria-label="Увійти через Google" aria-expanded="false" disabled>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.8c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg>
       <span id="account-label">Увійти</span>
@@ -30,6 +33,19 @@ export default /* html */ `
   <span class="label">Ви увійшли як</span>
   <div class="row"><span id="user-name">—</span><button class="btn small" id="sign-out" style="margin-left:auto">Вийти</button></div>
 </div>
+<div class="popover" id="settings-menu" hidden>
+  <label class="label" for="mouse-mode">Керування камерою</label>
+  <select class="field" id="mouse-mode">
+    <option value="orbit">Стандартне</option>
+    <option value="wheel">Рух колесом</option>
+    <option value="unity">Як в Unity</option>
+  </select>
+  <div class="hint" id="mouse-hint"></div>
+  <span class="label">Папка для кнопки «Скачати»</span>
+  <div class="row"><span id="download-folder"></span><button class="btn small" id="download-pick">Вибрати…</button><button class="btn small" id="download-clear">Скинути</button></div>
+  <div class="hint" id="download-hint"></div>
+</div>
+<div id="folder-colors" role="menu" aria-label="Колір папки" hidden></div>
 
 <ul class="list" id="local-list" hidden></ul>
 

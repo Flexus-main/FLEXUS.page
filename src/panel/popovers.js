@@ -1,6 +1,6 @@
 import { $ } from '../core/dom.js';
 
-const POPOVERS = [['folder-form', 'link-btn'], ['account-menu', 'account-btn']];
+const POPOVERS = [['folder-form', 'link-btn'], ['account-menu', 'account-btn'], ['settings-menu', 'settings-btn']];
 
 export function togglePopover(id, open) {
   for (const [pid, bid] of POPOVERS) {

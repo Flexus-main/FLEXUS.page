@@ -5,6 +5,7 @@ import { dtf, formatBytes } from '../core/format.js';
 import { openDriveItem } from '../app/index.js';
 import { AuthError, drive, goToCrumb, listFolder, refreshFolder } from '../drive/index.js';
 import { ICONS } from './icons.js';
+import { folderColor, openFolderColors } from './folder-colors.js';
 
 // Дерево папок Диска. Стан живе лише тут: які папки розгорнуті (expanded) і що в них уже завантажено (nodes).
 // Ключ папки — шлях з id від кореня («id/id»), бо ярлик може показати ту саму папку в кількох місцях.
@@ -128,8 +129,12 @@ function renderRow(row) {
   b.querySelector('.name').textContent = item.name;
   b.title = item.name;
   if (isFolder) {
+    b.title = `${item.name}\nПрава кнопка миші — колір папки`;
     b.setAttribute('aria-expanded', String(row.open));
     b.addEventListener('click', () => toggleFolder(item, row.key));
+    b.addEventListener('contextmenu', (e) => { e.preventDefault(); openFolderColors(item, e.clientX, e.clientY); });
+    const color = folderColor(item.id);
+    if (color) li.style.setProperty('--folder-color', color);
   } else {
     const meta = [];
     if (item.size) meta.push(formatBytes(item.size));
@@ -174,4 +179,5 @@ export function initDriveList() {
   on(EV.DRIVE_MESSAGE, ({ text, isError }) => { tree.nodes.clear(); renderListMessage(text, isError); });
   on(EV.DRIVE_ITEMS, showDriveItems);
   on(EV.DRIVE_ACTIVE, renderDriveList);
+  on(EV.SETTINGS_CHANGED, ({ key }) => { if (key === 'folderColors') renderDriveList(); });
 }

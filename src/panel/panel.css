@@ -12,7 +12,14 @@ aside { position: relative; background: var(--panel); border-right: 1px solid va
 #account-btn:not(.signed-in) { color: var(--accent); }
 .popover { position: absolute; top: 46px; left: 8px; right: 8px; z-index: 10; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
 .popover .label { color: var(--muted); font-size: 12px; }
+.popover .label ~ .label { margin-top: 6px; }
+.popover .hint { color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-line; }
 #user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#download-folder { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#download-folder.unset { color: var(--muted); }
+#folder-colors { position: fixed; z-index: 30; display: flex; gap: 6px; padding: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
+#folder-colors button { width: 22px; height: 22px; padding: 0; border: 2px solid var(--panel-2); border-radius: 50%; background: var(--c, var(--warn)); cursor: pointer; }
+#folder-colors button:hover, #folder-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--text); }
 #drive-panel { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 14px 0; }
 
 #breadcrumbs { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; font-size: 12.5px; color: var(--muted); min-height: 20px; }
@@ -28,7 +35,7 @@ aside { position: relative; background: var(--panel); border-right: 1px solid va
 .list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list .meta { grid-column: 2; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list .ico { grid-row: span 2; color: var(--muted); display: flex; }
-.list .folder .ico { color: var(--warn); }
+.list .folder .ico { color: var(--folder-color, var(--warn)); }
 #file-list li button { grid-template-columns: 12px 18px minmax(0, 1fr); column-gap: 6px; padding-left: calc(8px + var(--depth, 0) * 14px); }
 #file-list .folder button { padding-block: 5px; }
 #file-list .arrow { grid-column: 1; display: flex; justify-content: center; color: var(--muted); }
