@@ -71,7 +71,9 @@
 | Режими керування мишею, огляд правою кнопкою, політ на W A S D | `scene/navigation.js`; курсори — `scene/cursors.js`; список режимів у віконці — `panel/template.js` |
 | Кнопка «Скачати», папка для завантаження | `app/download.js` (`downloadDriveItem`); кнопка над сценою — `scene/hud/toolbar.js`, кнопка в рядку файла — `panel/drive-list.js` |
 | Інформація про FBX над сценою | `scene/hud/info.js`; нові числа рахує `scene/model.js` і передає в `stats` |
-| Вигляд скелета, каркас, сітка, стеження | `scene/model.js`, `scene/hud/toolbar.js`, `scene/stage.js`, `scene/camera.js` |
+| Вигляд скелета, каркас, стеження | `scene/model.js`, `scene/hud/toolbar.js`, `scene/camera.js` |
+| Сітка (шейдер: дрібні й великі клітинки, осі X/Z, згасання), підпис кроку сітки | `scene/stage.js` (`GRID_FRAG`, `updateGrid`); кнопка «Сітка» — `scene/hud/toolbar.js` |
+| Перевірка UV: кнопка «UV» (клавіша U), звіт, 2D-розгортка | `scene/hud/uv.js`; розрахунок — `scene/assets/uv-analysis.js`; шахівниця на моделі — `scene/assets/uv-view.js` |
 | Види камери (зверху, спереду, справа), вказівник осей | `scene/hud/gizmo.js`, `setView` у `scene/camera.js` |
 | Матеріали, текстури, манекен | `scene/assets/` |
 | Кнопки відтворення, шкала часу | `player/` (логіка відтворення — `scene/animation.js`) |
