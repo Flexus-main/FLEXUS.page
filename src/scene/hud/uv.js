@@ -44,7 +44,7 @@ function renderReport(r) {
     if (r.outVerts) {
       item('warn', `Поза 0–1: ${f((r.outVerts / r.uvVerts) * 100)}% верш. · U ${f(b.umin, 2)}…${f(b.umax, 2)}, V ${f(b.vmin, 2)}…${f(b.vmax, 2)}`,
         'Текстура повторюється (тайлінг), на моделі такі місця підфарбовано помаранчевим. Для атласу персонажа це зазвичай помилка, для підлоги чи стін — норма.');
-    } else item('ok', 'Усі UV в межах 0–1');
+    }
 
     if (r.overlap) {
       const o = r.overlap;
