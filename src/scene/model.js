@@ -7,6 +7,7 @@ import { frameModel } from './camera.js';
 import { attachAnimation } from './animation.js';
 import { applyMaterialFallbacks } from './assets/materials.js';
 import { buildMannequin, findHumanoid } from './assets/mannequin.js';
+import { restoreUvView } from './assets/uv-view.js';
 
 function disposeObject(root) {
   root.traverse((o) => {
@@ -20,6 +21,7 @@ function disposeObject(root) {
 }
 
 export function clearModel() {
+  restoreUvView(); // повертаємо справжні матеріали до знищення, інакше вони лишилися б не звільненими
   if (view.mixer) view.mixer.stopAllAction();
   if (view.root) { scene.remove(view.root); disposeObject(view.root); }
   if (view.skeleton) { scene.remove(view.skeleton); view.skeleton.dispose(); }

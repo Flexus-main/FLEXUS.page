@@ -9,6 +9,7 @@ import { initToolbar } from './hud/toolbar.js';
 import { initGizmo } from './hud/gizmo.js';
 import { initMissingNotice } from './hud/missing.js';
 import { initDropzone } from './hud/dropzone.js';
+import { initUV } from './hud/uv.js';
 
 export { view } from './state.js';
 export { parseFBX } from './assets/fbx.js';
@@ -26,5 +27,6 @@ export function initScene() {
   initGizmo();
   initMissingNotice();
   initDropzone();
+  initUV();
   startStage();
 }
