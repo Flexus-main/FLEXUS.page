@@ -74,9 +74,36 @@ export function showModel(object, meta, ownedUrls, missing) {
   emit(EV.MODEL_SHOWN, { meta, stats: { verts, tris, bones, mannequin }, missing });
 }
 
+// Сітка моделі (ребра трикутників) малюється помаранчевими лініями поверх звичайної моделі, як у Blender. Саму модель не ховаємо:
+// для кожного мешу додається дочірній меш з тією самою геометрією, а справжні матеріали трохи відсуваються вглиб, щоб лінії не тонули в поверхні.
+const WIRE_COLOR = 0xffa028;
+let wireMat = null;
+
+function addWireOverlay(mesh) {
+  wireMat ??= new THREE.MeshBasicMaterial({ color: WIRE_COLOR, wireframe: true, toneMapped: false });
+  const w = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, wireMat) : new THREE.Mesh(mesh.geometry, wireMat);
+  if (mesh.isSkinnedMesh) { w.bindMode = mesh.bindMode; w.bind(mesh.skeleton, mesh.bindMatrix); }
+  w.morphTargetInfluences = mesh.morphTargetInfluences;
+  w.morphTargetDictionary = mesh.morphTargetDictionary;
+  w.userData.wireOverlay = true;
+  w.frustumCulled = false;
+  w.renderOrder = 1;
+  mesh.add(w);
+  mesh.userData.wire = w;
+}
+
 export function applyWireframe() {
-  view.root?.traverse((o) => {
-    if (!o.isMesh) return;
-    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) m.wireframe = view.wireframe;
-  });
+  const on = view.wireframe;
+  const meshes = [];
+  view.root?.traverse((o) => { if (o.isMesh && !o.userData.wireOverlay) meshes.push(o); });
+  for (const mesh of meshes) {
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      if (!m) continue;
+      m.polygonOffset = on;
+      m.polygonOffsetFactor = on ? 1 : 0;
+      m.polygonOffsetUnits = on ? 1 : 0;
+    }
+    if (on && !mesh.userData.wire) addWireOverlay(mesh);
+    if (mesh.userData.wire) mesh.userData.wire.visible = on;
+  }
 }

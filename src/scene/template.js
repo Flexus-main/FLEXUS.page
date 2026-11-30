@@ -6,11 +6,11 @@ export default /* html */ `
   <div class="title"><span id="info-name"></span><em class="badge" id="info-source"></em></div>
 </div>
 <div id="model-stats" hidden></div>
-<div id="grid-scale" hidden title="Крок малих і великих клітинок сітки в одиницях сцени (одиниці беруться з FBX, найчастіше це сантиметри або метри)"></div>
+<div id="grid-scale" hidden title="Крок малих і великих клітинок підлогової сітки в одиницях сцени (одиниці беруться з FBX, найчастіше це сантиметри або метри)"></div>
 <div id="toolbar">
-  <button class="tool on" id="t-grid" title="Показати/сховати сітку">Сітка</button>
+  <button class="tool on" id="t-grid" title="Показати/сховати підлогову сітку">Підлога</button>
   <button class="tool" id="t-skeleton" title="Показати кістки">Скелет</button>
-  <button class="tool" id="t-wire" title="Показати каркас">Каркас</button>
+  <button class="tool" id="t-wire" title="Показати сітку моделі: ребра трикутників поверх моделі">Сітка</button>
   <button class="tool" id="t-uv" title="Перевірка UV: шахівниця на моделі, звіт про розгортку і її 2D-вигляд (U)" disabled>UV</button>
   <button class="tool" id="t-follow" title="Камера рухається разом із персонажем (для анімацій з переміщенням)">Слідкувати</button>
   <button class="tool" id="t-frame" title="Навести камеру на модель (F)">Центрувати</button>

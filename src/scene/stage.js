@@ -125,7 +125,7 @@ function updateGrid() {
   grid.position.x = controls.target.x;
   grid.position.z = controls.target.z;
   grid.scale.setScalar(fadeR * 2.2);
-  const label = `Сітка: ${fmtCell(c0)} / ${fmtCell(c0 * 10)}`;
+  const label = `Клітинка: ${fmtCell(c0)} / ${fmtCell(c0 * 10)}`;
   if (label !== gridLabel) { gridLabel = label; gridScaleEl.textContent = label; }
 }
 
