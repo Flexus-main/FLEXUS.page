@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { view } from '../state.js';
 
 // Режим перевірки UV на моделі: усі меші показуємо з шахівницею, меші без UV — яскраво-рожевим.
 // Оригінальні матеріали зберігаємо й повертаємо, тому текстури не перезавантажуються.
@@ -70,9 +69,8 @@ const hasUV = (m) => (m.geometry?.attributes?.uv?.count || 0) > 0;
 
 export function applyUvView(root) {
   materials();
-  checkerMat.wireframe = missingMat.wireframe = view.wireframe;
   root.traverse((o) => {
-    if (!o.isMesh || o.userData.mannequin) return;
+    if (!o.isMesh || o.userData.mannequin || o.userData.wireOverlay) return;
     if (!saved.has(o)) saved.set(o, o.material);
     o.material = hasUV(o) ? checkerMat : missingMat;
   });

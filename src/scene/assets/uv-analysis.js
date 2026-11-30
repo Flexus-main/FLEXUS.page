@@ -48,7 +48,7 @@ function rasterize(tri, count, G) {
 export function analyzeUV(root) {
   root.updateMatrixWorld(true);
   const meshes = [];
-  root.traverse((o) => { if (o.isMesh && !o.userData.mannequin && o.geometry?.attributes?.position) meshes.push(o); });
+  root.traverse((o) => { if (o.isMesh && !o.userData.mannequin && !o.userData.wireOverlay && o.geometry?.attributes?.position) meshes.push(o); });
 
   const res = {
     meshes: meshes.length, tris: 0, missing: [], uvVerts: 0, outVerts: 0, nanVerts: 0,
