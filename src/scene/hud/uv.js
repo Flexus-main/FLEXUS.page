@@ -114,6 +114,63 @@ function queueDraw() {
   requestAnimationFrame(() => { drawQueued = false; draw(); });
 }
 
+
+// ----- швидке малювання ребер -----
+
+let wire = null; // { size, canvas, img, u32, hit, hitOut }
+
+function wireLine(arr, size, x0, y0, x1, y1) {
+  // обрізання відрізка по полотну (Ліанга — Барскі), щоб при великому наближенні не крокувати мільйони пікселів
+  let t0 = 0, t1 = 1;
+  const dx = x1 - x0, dy = y1 - y0, max = size - 1;
+  const p = [-dx, dx, -dy, dy], q = [x0, max - x0, y0, max - y0];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) { if (q[i] < 0) return; continue; }
+    const r = q[i] / p[i];
+    if (p[i] < 0) { if (r > t1) return; if (r > t0) t0 = r; } else { if (r < t0) return; if (r < t1) t1 = r; }
+  }
+  const ax = x0 + t0 * dx, ay = y0 + t0 * dy, bx = x0 + t1 * dx, by = y0 + t1 * dy;
+  const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) | 0;
+  if (steps === 0) { const k = (ay | 0) * size + (ax | 0); if (arr[k] < 255) arr[k]++; return; }
+  const sx = (bx - ax) / steps, sy = (by - ay) / steps;
+  let x = ax, y = ay;
+  for (let i = 0; i <= steps; i++, x += sx, y += sy) {
+    const k = (y | 0) * size + (x | 0);
+    if (arr[k] < 255) arr[k]++;
+  }
+}
+
+function drawWire(g, size, cssSize, dpr) {
+  if (!wire || wire.size !== size) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    wire = { size, canvas: c, ctx, img, u32: new Uint32Array(img.data.buffer), hit: new Uint8Array(size * size), hitOut: new Uint8Array(size * size) };
+  }
+  const { hit, hitOut, u32 } = wire;
+  hit.fill(0); hitOut.fill(0);
+  const uv = result.triUV, out = result.triOut, n = result.triCount;
+  const s = cam.s * dpr, ox = cam.ox * dpr, oy = cam.oy * dpr;
+  for (let t = 0; t < n; t++) {
+    const o = t * 6;
+    const ax = ox + uv[o] * s, ay = oy - uv[o + 1] * s, bx = ox + uv[o + 2] * s, by = oy - uv[o + 3] * s, cx = ox + uv[o + 4] * s, cy = oy - uv[o + 5] * s;
+    if ((ax < 0 && bx < 0 && cx < 0) || (ay < 0 && by < 0 && cy < 0) || (ax >= size && bx >= size && cx >= size) || (ay >= size && by >= size && cy >= size)) continue;
+    const arr = out[t] ? hitOut : hit;
+    wireLine(arr, size, ax, ay, bx, by);
+    wireLine(arr, size, bx, by, cx, cy);
+    wireLine(arr, size, cx, cy, ax, ay);
+  }
+  for (let k = 0; k < u32.length; k++) {
+    const o = hitOut[k], h = hit[k];
+    if (o) u32[k] = ((Math.min(255, 170 + o * 40) << 24) | (60 << 16) | (140 << 8) | 255) >>> 0;
+    else if (h) u32[k] = ((Math.min(255, 80 + h * 45) << 24) | (255 << 16) | (180 << 8) | 160) >>> 0;
+    else u32[k] = 0;
+  }
+  wire.ctx.putImageData(wire.img, 0, 0);
+  g.drawImage(wire.canvas, 0, 0, cssSize, cssSize);
+}
+
 function draw() {
   const canvas = $('uv-canvas');
   if (!result || $('uv-panel').hidden) return;
@@ -155,23 +212,9 @@ function draw() {
     g.restore();
   }
 
-  // ребра трикутників: звичайні й ті, що виходять за 0–1
-  const uv = result.triUV, out = result.triOut, n = result.triCount;
-  const stroke = (color, wantOut) => {
-    g.strokeStyle = color;
-    g.beginPath();
-    for (let t = 0; t < n; t++) {
-      if (out[t] !== wantOut) continue;
-      const o = t * 6;
-      const ax = X(uv[o]), ay = Y(uv[o + 1]), bx = X(uv[o + 2]), by = Y(uv[o + 3]), cx = X(uv[o + 4]), cy = Y(uv[o + 5]);
-      if ((ax < 0 && bx < 0 && cx < 0) || (ay < 0 && by < 0 && cy < 0) || (ax > W && bx > W && cx > W) || (ay > W && by > W && cy > W)) continue;
-      g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.closePath();
-    }
-    g.stroke();
-  };
-  g.lineWidth = 1;
-  stroke('rgba(160,180,255,.65)', 0);
-  stroke('rgba(255,140,60,.9)', 1);
+  // ребра трикутників: звичайні й ті, що виходять за 0–1. Векторний stroke на сотнях тисяч ребер гальмує секундами,
+  // тому лінії малюємо в піксельний буфер самі, а густину ребер показуємо яскравістю.
+  drawWire(g, canvas.width, W, dpr);
 
   g.strokeStyle = 'rgba(143,168,255,.9)';
   g.lineWidth = 1.5;
