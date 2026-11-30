@@ -279,6 +279,7 @@ function sync() {
   $('uv-panel').hidden = !show;
   if (show) {
     applyUvView(view.root);
+    applyWireframe(); // відсув у глибину для сітки моделі діє й на матеріали шахівниці
     showReport();
   } else {
     token++;
